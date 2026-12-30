@@ -1,0 +1,24 @@
+node_modules/
+
+# Your documents, database and settings: never in Git
+data/
+
+# Local model: server binaries and GGUF weights (many GB), see README
+llm/bin/*
+!llm/bin/.gitkeep
+llm/models/*
+!llm/models/.gitkeep
+llm/server.pid
+
+# Build output
+dist/
+out/
+
+# Logs and local markers
+*.log
+npm-debug.log*
+.rebuild_done
+
+# Editor and assistant settings
+.claude/
+.vscode/

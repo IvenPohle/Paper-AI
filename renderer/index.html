@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self';">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PaperAI</title>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Custom Titlebar -->
+  <div id="titlebar">
+    <div id="titlebar-drag">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+        <rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+      </svg>
+      <span>PaperAI</span>
+    </div>
+    <div id="window-controls">
+      <button id="btn-min" title="Minimise" data-i18n-title="html.window.min">
+        <svg width="10" height="2" viewBox="0 0 10 2"><line x1="0" y1="1" x2="10" y2="1" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <button id="btn-max" title="Maximise" data-i18n-title="html.window.max">
+        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <button id="btn-close" title="Close" data-i18n-title="html.common.close">
+        <svg width="10" height="10" viewBox="0 0 10 10"><line x1="1" y1="1" x2="9" y2="9" stroke="currentColor" stroke-width="1.5"/><line x1="9" y1="1" x2="1" y2="9" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Banner: local model is missing or failed to load -->
+  <div id="llm-banner" class="hidden">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    <span id="llm-banner-text"></span>
+    <button id="btn-recheck-llm" data-i18n="html.llm.recheck">Check again</button>
+  </div>
+
+  <!-- Tab Navigation Bar -->
+  <div id="tab-bar">
+    <button class="tab-btn active" data-tab="upload">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <span data-i18n="html.tab.import">Import</span>
+    </button>
+    <button class="tab-btn" data-tab="docs">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+      </svg>
+      <span data-i18n="html.tab.docs">Documents</span>
+    </button>
+    <button class="tab-btn" data-tab="kalender">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+        <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
+        <line x1="3" y1="10" x2="21" y2="10"/>
+      </svg>
+      <span data-i18n="html.tab.calendar">Calendar</span>
+      <span id="fristen-tab-badge" class="tab-badge hidden">0</span>
+    </button>
+
+    <button class="tab-btn" data-tab="chat">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span data-i18n="html.tab.chat">Chat</span>
+    </button>
+
+    <div class="tab-bar-spacer"></div>
+
+    <div id="llm-status-indicator">
+      <span id="llm-dot"></span>
+      <span id="llm-status-text" data-i18n="html.llm.checking">Checking...</span>
+    </div>
+    <button id="btn-settings" class="tab-settings-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+      <span data-i18n="html.settings.title">Settings</span>
+    </button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <!-- Tab Panel: Import                                                      -->
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="panel-upload" class="tab-panel">
+    <div id="upload-center">
+      <!-- Inbox folder: the scanner saves here, PaperAI works through it on its own -->
+      <div id="inbox-card">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
+          <path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+        </svg>
+        <div id="inbox-info">
+          <div id="inbox-title" data-i18n="html.inbox.title">Inbox</div>
+          <div id="inbox-state">…</div>
+        </div>
+        <button id="btn-inbox-failed" class="btn-secondary btn-sm btn-warn hidden"></button>
+        <button id="btn-inbox-review" class="btn-secondary btn-sm hidden"></button>
+        <button id="btn-inbox-now" class="btn-primary btn-sm hidden" data-i18n="inbox.processNow">Process now</button>
+        <button id="btn-inbox-open" class="btn-secondary btn-sm" data-i18n="html.inbox.folder">Folder</button>
+      </div>
+
+      <!-- Dropzone -->
+      <div id="dropzone">
+        <div id="dropzone-inner">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <p data-i18n="html.import.drop">Drop files here</p>
+          <span data-i18n="html.import.formats">PDF, JPG and PNG are supported</span>
+        </div>
+      </div>
+      <div id="upload-btns">
+        <button id="btn-import" class="btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span data-i18n="html.import.chooseFiles">Choose files</span>
+        </button>
+        <button id="btn-import-folder" class="btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span data-i18n="html.import.folder">Import folder</span>
+        </button>
+      </div>
+
+      <!-- Import Queue -->
+      <div id="import-queue" class="hidden">
+        <div id="import-queue-header">
+          <span data-i18n="html.import.queue">Processing</span>
+          <button id="btn-hide-queue" data-i18n="html.import.hideQueue">Hide</button>
+        </div>
+        <div id="import-queue-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <!-- Tab Panel: Documents                                                   -->
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="panel-docs" class="tab-panel hidden">
+
+    <!-- Sidebar -->
+    <aside id="sidebar">
+      <div id="sidebar-header">
+        <span class="sidebar-label" data-i18n="html.docs.vault">Vault</span>
+        <button id="btn-refresh-tree" title="Refresh" data-i18n-title="html.docs.refresh">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+        </button>
+      </div>
+      <nav id="category-tree">
+        <!-- filled dynamically -->
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main id="main-content">
+      <!-- Toolbar: search only -->
+      <div id="toolbar">
+        <div id="search-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="search-input" type="text" placeholder="Search documents..." data-i18n-placeholder="html.docs.search" autocomplete="off">
+          <button id="btn-clear-search" class="hidden">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- View Header -->
+      <div id="view-header">
+        <h2 id="view-title" data-i18n="html.docs.all">All documents</h2>
+        <span id="view-count"></span>
+      </div>
+
+      <!-- Document List -->
+      <div id="doc-list-wrap">
+        <table id="doc-table">
+          <thead>
+            <tr>
+              <th class="col-date" data-i18n="html.field.date">Date</th>
+              <th class="col-category" data-i18n="html.field.category">Category</th>
+              <th class="col-institution" data-i18n="html.field.institution">Institution</th>
+              <th class="col-type" data-i18n="html.field.type">Type</th>
+              <th class="col-file" data-i18n="html.field.fileName">File name</th>
+              <th class="col-conf" data-i18n="html.field.ai">AI</th>
+              <th class="col-actions"></th>
+            </tr>
+          </thead>
+          <tbody id="doc-tbody">
+            <!-- filled dynamically -->
+          </tbody>
+        </table>
+        <div id="doc-empty" class="hidden">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <p data-i18n="html.docs.empty">No documents</p>
+          <span data-i18n="html.docs.emptyHint">Import documents in the Import tab or by drag and drop</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Detail Panel -->
+    <aside id="detail-panel" class="hidden">
+      <div id="detail-header">
+        <span data-i18n="html.detail.title">Details</span>
+        <div style="display:flex;gap:2px">
+          <button id="btn-edit-detail" title="Edit" data-i18n-title="html.detail.edit">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+          </button>
+          <button id="btn-close-detail" title="Close" data-i18n-title="html.common.close">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="detail-content">
+        <!-- filled dynamically -->
+      </div>
+    </aside>
+
+  </div><!-- end panel-docs -->
+
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <!-- Tab Panel: Calendar                                                    -->
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="panel-kalender" class="tab-panel hidden">
+
+    <!-- Big Calendar Area -->
+    <div id="kalender-main">
+      <div id="fristen-summary">
+        <!-- filled dynamically -->
+      </div>
+      <div id="fristen-calendar">
+        <!-- filled dynamically -->
+      </div>
+    </div>
+
+    <!-- Deadlines Sidebar -->
+    <div id="kalender-side">
+      <div id="fristen-filter-bar">
+        <button class="fristen-tab active" data-filter="open" data-i18n="html.deadlines.filter.open">Open</button>
+        <button class="fristen-tab" data-filter="done" data-i18n="html.deadlines.filter.done">Done</button>
+        <button class="fristen-tab" data-filter="all" data-i18n="html.deadlines.filter.all">All</button>
+        <div style="flex:1"></div>
+        <span id="fristen-count" class="fristen-count-badge"></span>
+        <button id="btn-add-deadline" class="btn-primary btn-sm">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span data-i18n="html.common.new">New</span>
+        </button>
+      </div>
+
+      <div id="fristen-list"></div>
+      <div id="fristen-empty" class="hidden">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+          <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
+          <line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+        <p data-i18n="html.deadlines.empty">No deadlines</p>
+        <span id="fristen-empty-hint" data-i18n="html.deadlines.emptyHint">Add deadlines manually or extract them from documents</span>
+      </div>
+    </div>
+
+  </div><!-- end panel-kalender -->
+
+
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <!-- Tab Panel: Chat                                                        -->
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="panel-chat" class="tab-panel hidden">
+
+    <!-- Sidebar: chat history -->
+    <div id="chat-sidebar">
+      <div id="chat-sidebar-header">
+        <span class="sidebar-label" data-i18n="html.chat.list">Chats</span>
+        <button id="btn-new-chat" class="btn-primary btn-sm">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span data-i18n="html.common.new">New</span>
+        </button>
+      </div>
+      <div id="chat-list">
+        <!-- filled dynamically -->
+      </div>
+    </div>
+
+    <!-- Main chat area -->
+    <div id="chat-main">
+
+      <!-- Empty state -->
+      <div id="chat-empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <p data-i18n="html.chat.empty">Ask questions about your documents</p>
+        <span data-i18n="html.chat.emptyHint">e.g. &ldquo;Show all tax documents from 2024&rdquo; or &ldquo;What are the notice periods in my contract?&rdquo;</span>
+      </div>
+
+      <!-- Messages -->
+      <div id="chat-messages" class="hidden"></div>
+
+      <!-- Input -->
+      <div id="chat-input-row">
+        <textarea id="chat-input" placeholder="Ask a question..." data-i18n-placeholder="html.chat.placeholder" rows="1"></textarea>
+        <button id="btn-chat-send" class="btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+
+    </div>
+
+  </div><!-- end panel-chat -->
+
+
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+  <!-- Dialogs                                                                -->
+  <!-- ═══════════════════════════════════════════════════════════════════════ -->
+
+  <!-- Manual Assign Dialog -->
+  <div id="modal-overlay" class="hidden">
+    <div id="manual-dialog">
+      <div id="manual-dialog-header">
+        <span data-i18n="html.manual.title">Manual assignment</span>
+        <button id="btn-close-manual">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <p class="manual-hint" data-i18n="html.manual.hint">The AI could not classify this document reliably. Please assign it manually.</p>
+      <div id="manual-preview-text"></div>
+      <div id="manual-form">
+        <div class="form-row">
+          <label data-i18n="html.field.category">Category</label>
+          <input id="manual-category" type="text" placeholder="e.g. Bank, Insurance, Tax" data-i18n-placeholder="html.manual.categoryExample">
+        </div>
+        <div class="form-row">
+          <label data-i18n="html.field.institution">Institution</label>
+          <input id="manual-institution" type="text" placeholder="e.g. Example Bank" data-i18n-placeholder="html.manual.institutionExample">
+        </div>
+        <div class="form-row">
+          <label data-i18n="html.field.docType">Document type</label>
+          <input id="manual-doctype" type="text" placeholder="e.g. Bank statement, Policy" data-i18n-placeholder="html.manual.docTypeExample">
+        </div>
+        <div class="form-row">
+          <label data-i18n="html.field.date">Date</label>
+          <input id="manual-date" type="date">
+        </div>
+      </div>
+      <div id="manual-actions">
+        <button id="btn-manual-skip" class="btn-secondary" data-i18n="html.manual.skip">Move to Unsorted</button>
+        <button id="btn-manual-confirm" class="btn-primary" data-i18n="html.common.save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deadline Add/Edit Dialog -->
+  <div id="deadline-overlay" class="hidden">
+    <div id="deadline-dialog">
+      <div id="deadline-dialog-header">
+        <span id="deadline-dialog-title" data-i18n="html.deadline.add">Add deadline</span>
+        <button id="btn-close-deadline">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="deadline-form">
+        <div class="form-row">
+          <label data-i18n="html.deadline.title">Title *</label>
+          <input id="dl-title" type="text" placeholder="e.g. Cancel car insurance" data-i18n-placeholder="html.deadline.titleExample">
+        </div>
+        <div class="form-row">
+          <label data-i18n="html.field.category">Category</label>
+          <select id="dl-category" class="form-select">
+            <option value="cancellation" data-i18n="deadline.cat.cancellation">Cancellation</option>
+            <option value="payment" data-i18n="deadline.cat.payment">Payment</option>
+            <option value="renewal" data-i18n="deadline.cat.renewal">Renewal</option>
+            <option value="tax" data-i18n="deadline.cat.tax">Tax</option>
+            <option value="other" data-i18n="deadline.cat.other" selected>Other</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label data-i18n="html.deadline.dueDate">Due date</label>
+          <input id="dl-date" type="date">
+        </div>
+        <div class="form-row">
+          <label data-i18n="html.deadline.description">Description</label>
+          <textarea id="dl-description" class="form-textarea" rows="3" placeholder="Optional notes..." data-i18n-placeholder="html.deadline.notes"></textarea>
+        </div>
+      </div>
+      <div id="deadline-actions">
+        <button id="btn-dl-cancel" class="btn-secondary" data-i18n="html.common.cancel">Cancel</button>
+        <button id="btn-dl-save" class="btn-primary" data-i18n="html.common.save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Extract Deadlines Dialog -->
+  <div id="extract-overlay" class="hidden">
+    <div id="extract-dialog">
+      <div id="extract-dialog-header">
+        <span data-i18n="html.extract.title">Extract deadlines</span>
+        <button id="btn-close-extract">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="extract-loading">
+        <div class="spinner"></div>
+        <span data-i18n="html.extract.loading">AI is analysing the document...</span>
+      </div>
+      <div id="extract-results" class="hidden">
+        <p class="extract-hint" data-i18n="html.extract.found">Deadlines found — select which ones to save:</p>
+        <div id="extract-list"></div>
+      </div>
+      <div id="extract-empty" class="hidden">
+        <p class="extract-hint" data-i18n="html.extract.none">No deadlines found in the document.</p>
+      </div>
+      <div id="extract-actions">
+        <button id="btn-extract-cancel" class="btn-secondary" data-i18n="html.common.close">Close</button>
+        <button id="btn-extract-save" class="btn-primary hidden" data-i18n="html.extract.save">Save selected</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Dialog -->
+  <div id="delete-overlay" class="hidden">
+    <div id="delete-dialog">
+      <p data-i18n="html.delete.confirm">Delete this document?</p>
+      <span id="delete-filename"></span>
+      <div id="delete-actions">
+        <button id="btn-delete-cancel" class="btn-secondary" data-i18n="html.common.cancel">Cancel</button>
+        <button id="btn-delete-confirm" class="btn-danger" data-i18n="html.common.delete">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Dialog -->
+  <div id="settings-overlay" class="hidden">
+    <div id="settings-dialog">
+      <div id="settings-dialog-header">
+        <span data-i18n="html.settings.title">Settings</span>
+        <button id="btn-close-settings">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title" id="settings-language-title" data-i18n="html.settings.language">Language</div>
+        <div class="settings-row">
+          <select id="settings-language" aria-labelledby="settings-language-title">
+            <option value="auto" data-i18n="lang.auto">Automatic</option>
+            <option value="en" data-i18n="lang.en">English</option>
+            <option value="de" data-i18n="lang.de">Deutsch</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title" data-i18n="html.settings.aiModel">AI model</div>
+        <div id="settings-models-loading">
+          <div class="spinner"></div>
+          <span data-i18n="html.settings.loadingModels">Loading models...</span>
+        </div>
+        <div id="settings-models-content" class="hidden">
+          <div class="settings-row">
+            <label for="select-llm-model" data-i18n="html.settings.model">Model</label>
+            <select id="select-llm-model"></select>
+          </div>
+          <div class="settings-row" style="margin-top:12px">
+            <label for="select-llm-mmproj" data-i18n="html.settings.readImages">Read images</label>
+            <select id="select-llm-mmproj"></select>
+          </div>
+          <div class="settings-row-pair" style="margin-top:12px">
+            <div class="settings-row">
+              <label for="select-llm-ctx" data-i18n="html.settings.context">Context</label>
+              <select id="select-llm-ctx">
+                <option value="16384">16k</option>
+                <option value="32768">32k</option>
+                <option value="65536">64k</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label for="select-llm-idle" data-i18n="html.settings.unloadAfter">Unload after</label>
+              <select id="select-llm-idle">
+                <option value="5" data-i18n="html.settings.idle.min5">5 min</option>
+                <option value="10" data-i18n="html.settings.idle.min10">10 min</option>
+                <option value="30" data-i18n="html.settings.idle.min30">30 min</option>
+                <option value="0" data-i18n="html.settings.idle.never">Never</option>
+              </select>
+            </div>
+          </div>
+          <div class="settings-btn-row" style="margin-top:14px">
+            <button id="btn-llm-folder" class="btn-secondary btn-sm" data-i18n="html.settings.modelFolder">Model folder</button>
+            <button id="btn-llm-unload" class="btn-secondary btn-sm" data-i18n="html.settings.unloadNow">Unload now</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title" data-i18n="html.inbox.title">Inbox</div>
+        <div class="settings-row">
+          <label data-i18n="html.inbox.folder">Folder</label>
+          <div class="settings-path-row">
+            <span id="inbox-dir" class="settings-path"></span>
+            <button id="btn-inbox-choose" class="btn-secondary btn-sm" data-i18n="html.settings.change">Change</button>
+          </div>
+        </div>
+        <div class="settings-row settings-row-inline" style="margin-top:14px">
+          <label for="toggle-inbox-gpu" data-i18n="html.settings.waitGpu">Wait for a free graphics card</label>
+          <label class="switch">
+            <input type="checkbox" id="toggle-inbox-gpu">
+            <span class="switch-track"></span>
+          </label>
+        </div>
+        <div class="settings-row settings-row-inline" style="margin-top:14px">
+          <label for="toggle-background" data-i18n="html.settings.background">Keep running in the background</label>
+          <label class="switch">
+            <input type="checkbox" id="toggle-background">
+            <span class="switch-track"></span>
+          </label>
+        </div>
+        <div class="settings-row settings-row-inline" style="margin-top:14px">
+          <label for="toggle-autostart" data-i18n="html.settings.autostart">Start with Windows</label>
+          <label class="switch">
+            <input type="checkbox" id="toggle-autostart">
+            <span class="switch-track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title" data-i18n="html.settings.mobile">Mobile access</div>
+        <div class="settings-row">
+          <label data-i18n="html.settings.port">Port</label>
+          <input id="ws-port" type="number" min="1024" max="65535" placeholder="3000" style="width:110px">
+        </div>
+        <div class="settings-row" style="margin-top:16px">
+          <label data-i18n="html.settings.serverStatus">Server status</label>
+          <div class="ws-status-row">
+            <span class="ws-status-dot" id="ws-dot"></span>
+            <span id="ws-status-text" data-i18n="html.settings.stopped">Stopped</span>
+          </div>
+          <a id="ws-address" class="settings-address hidden"></a>
+          <div class="settings-btn-row">
+            <button id="btn-ws-start" class="btn-primary btn-sm" data-i18n="html.settings.start">Start</button>
+            <button id="btn-ws-stop" class="btn-secondary btn-sm" data-i18n="html.settings.stop">Stop</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="settings-actions">
+        <button id="btn-settings-cancel" class="btn-secondary" data-i18n="html.common.cancel">Cancel</button>
+        <button id="btn-settings-save" class="btn-primary" data-i18n="html.common.save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+{
+  "name": "paperai",
+  "version": "1.0.0",
+  "description": "Local AI document vault: scanned mail in, filed documents and deadlines out",
+  "main": "main.js",
+  "private": true,
+  "license": "MIT",
+  "author": "Iven Pohle",
+  "homepage": "https://github.com/IvenPohle/Paper-AI#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IvenPohle/Paper-AI.git"
+  },
+  "bugs": {
+    "url": "https://github.com/IvenPohle/Paper-AI/issues"
+  },
+  "keywords": [
+    "document-management",
+    "ocr",
+    "local-llm",
+    "llama.cpp",
+    "electron",
+    "paperless",
+    "privacy",
+    "vision-language-model"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --inspect",
+    "check": "node scripts/check-locales.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.53",
+    "better-sqlite3": "^9.4.3",
+    "express": "^5.2.1",
+    "multer": "^2.1.1",
+    "pdf-lib": "^1.17.1",
+    "pdf-parse": "^1.1.1",
+    "pdfjs-dist": "^3.11.174",
+    "sharp": "^0.33.3"
+  },
+  "devDependencies": {
+    "electron": "^30.0.0"
+  },
+  "build": {
+    "appId": "de.paperai",
+    "productName": "PaperAI",
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

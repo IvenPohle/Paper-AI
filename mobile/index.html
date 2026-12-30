@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en" class="loading">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0d0d10">
+  <title>PaperAI</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* Hidden until the interface texts are loaded, so no text flashes in the wrong language */
+    html.loading #app { visibility: hidden; }
+
+    /* Scrollbars matching the dark design, in desktop browsers too */
+    * { scrollbar-width: thin; scrollbar-color: #2e2e3d transparent; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2e2e3d; border-radius: 3px; }
+
+    .msg.assistant { white-space: normal; }
+    .msg.assistant strong { font-weight: 600; }
+    .msg.assistant ul, .msg.assistant ol { margin: 4px 0 4px 20px; }
+    .msg.assistant li { margin: 2px 0; }
+    .msg.assistant .md-h { font-weight: 600; margin-top: 6px; }
+    .msg.assistant .md-gap { height: 8px; }
+    .inbox-line { font-size: 14px; color: var(--text-1); margin-top: 6px; }
+
+    :root {
+      color-scheme: dark;
+      --bg-0: #0d0d10;
+      --bg-1: #13131a;
+      --bg-2: #1a1a24;
+      --bg-3: #22222f;
+      --accent: #7c6ff7;
+      --accent-dim: rgba(124, 111, 247, 0.18);
+      --text-0: #e8e8f0;
+      --text-1: #a0a0b8;
+      --text-2: #606070;
+      --green: #34d399;
+      --red: #f87171;
+      --border: rgba(255,255,255,0.08);
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg-0);
+      color: var(--text-0);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 16px;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+
+    /* ── Layout ── */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      padding-top: max(14px, env(safe-area-inset-top));
+      background: var(--bg-1);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .header-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-0);
+      letter-spacing: -0.3px;
+    }
+
+    .header-title span { color: var(--accent); }
+
+    #btn-new-chat {
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(124, 111, 247, 0.3);
+      border-radius: var(--radius-sm);
+      padding: 7px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      min-height: 36px;
+    }
+
+    #btn-new-chat:active { opacity: 0.7; }
+
+    /* ── Tab Bar ── */
+    .tab-bar {
+      display: flex;
+      background: var(--bg-1);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 12px;
+      background: none;
+      border: none;
+      color: var(--text-2);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+      min-height: 44px;
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* ── Panels ── */
+    .panel {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .panel.active { display: flex; }
+
+    /* ── Chat Panel ── */
+    #chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .msg {
+      max-width: 85%;
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      font-size: 15px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--bg-2);
+      color: var(--text-0);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg.thinking {
+      align-self: flex-start;
+      background: var(--bg-2);
+      color: var(--text-2);
+      font-style: italic;
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-sources {
+      align-self: flex-start;
+      font-size: 12px;
+      color: var(--text-2);
+      margin-top: -4px;
+      padding: 0 4px;
+    }
+
+    #chat-input-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      padding: 12px 16px;
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      background: var(--bg-1);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    #chat-input {
+      flex: 1;
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text-0);
+      font-size: 16px;
+      padding: 10px 14px;
+      resize: none;
+      outline: none;
+      max-height: 120px;
+      min-height: 44px;
+      line-height: 1.4;
+      font-family: inherit;
+      -webkit-appearance: none;
+    }
+
+    #chat-input:focus { border-color: rgba(124, 111, 247, 0.4); }
+
+    #btn-send {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+
+    #btn-send:disabled { opacity: 0.35; cursor: default; }
+    #btn-send:not(:disabled):active { opacity: 0.8; }
+
+    #btn-send svg { fill: #fff; }
+
+    /* ── Import Panel ── */
+    #import-panel {
+      padding: 20px 16px;
+      gap: 16px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .import-section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-2);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 12px;
+    }
+
+    .upload-area {
+      background: var(--bg-2);
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+    }
+
+    .upload-area:active { background: var(--bg-3); border-color: var(--accent); }
+
+    .upload-area input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .upload-icon {
+      font-size: 40px;
+      margin-bottom: 10px;
+    }
+
+    .upload-title {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-0);
+      margin-bottom: 6px;
+    }
+
+    .upload-hint {
+      font-size: 13px;
+      color: var(--text-2);
+    }
+
+    #import-progress {
+      background: var(--bg-2);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: none;
+    }
+
+    .progress-label {
+      font-size: 14px;
+      color: var(--text-1);
+      margin-bottom: 10px;
+    }
+
+    .progress-bar-track {
+      height: 4px;
+      background: var(--bg-3);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.3s;
+      width: 0%;
+    }
+
+    #import-result {
+      display: none;
+      background: var(--bg-2);
+      border-radius: var(--radius);
+      padding: 16px;
+      gap: 8px;
+    }
+
+    .result-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .result-badge.success { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .result-badge.error   { background: rgba(248, 113, 113, 0.15); color: var(--red); }
+    .result-badge.duplicate { background: rgba(124, 111, 247, 0.15); color: var(--accent); }
+
+    .result-row {
+      font-size: 14px;
+      color: var(--text-1);
+      line-height: 1.6;
+    }
+
+    .result-row strong { color: var(--text-0); }
+
+    #btn-import-another {
+      width: 100%;
+      padding: 12px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(124, 111, 247, 0.3);
+      border-radius: var(--radius-sm);
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      min-height: 44px;
+      margin-top: 4px;
+    }
+
+    #btn-import-another:active { opacity: 0.7; }
+
+    /* ── Deadlines Panel ── */
+    #fristen-panel {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 16px;
+      gap: 12px;
+    }
+
+    .deadline-card {
+      background: var(--bg-2);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      border-left: 3px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .deadline-card.overdue  { border-left-color: var(--red); }
+    .deadline-card.urgent   { border-left-color: #fb923c; }
+    .deadline-card.soon     { border-left-color: #facc15; }
+
+    .deadline-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .deadline-cat {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-2);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .deadline-date-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-1);
+      white-space: nowrap;
+    }
+
+    .deadline-title {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-0);
+      line-height: 1.3;
+    }
+
+    .deadline-countdown {
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .deadline-countdown.overdue-text { color: var(--red); }
+    .deadline-countdown.urgent-text  { color: #fb923c; }
+    .deadline-countdown.soon-text    { color: #facc15; }
+    .deadline-countdown.ok-text      { color: var(--text-2); }
+
+    .deadline-desc {
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.4;
+      margin-top: 2px;
+    }
+
+    .tab-badge {
+      display: inline-block;
+      background: var(--red);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 10px;
+      padding: 1px 5px;
+      margin-left: 5px;
+      vertical-align: middle;
+      line-height: 1.5;
+    }
+
+    /* ── Empty state ── */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--text-2);
+      text-align: center;
+      padding: 32px;
+    }
+
+    .empty-state-icon { font-size: 40px; }
+    .empty-state-text { font-size: 15px; }
+    .empty-state-hint { font-size: 13px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="header-title"><span>Paper</span>AI</div>
+    <button id="btn-new-chat" data-i18n="mobile.newChat">+ New chat</button>
+  </header>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="chat" data-i18n="mobile.tab.chat">Chat</button>
+    <button class="tab-btn" data-tab="import" data-i18n="mobile.tab.import">Import</button>
+    <button class="tab-btn" data-tab="fristen"><span data-i18n="mobile.tab.deadlines">Deadlines</span><span id="fristen-badge" class="tab-badge" style="display:none"></span></button>
+  </div>
+
+  <!-- Chat Panel -->
+  <div id="chat-panel" class="panel active">
+    <div id="chat-messages">
+      <div class="empty-state">
+        <div class="empty-state-icon">💬</div>
+        <div class="empty-state-text" data-i18n="mobile.chat.empty">Ask me about your documents</div>
+        <div class="empty-state-hint" data-i18n="mobile.chat.emptyHint">e.g. "When does my car insurance expire?"</div>
+      </div>
+    </div>
+    <div id="chat-input-row">
+      <textarea id="chat-input" placeholder="Type a message…" data-i18n-placeholder="mobile.chat.placeholder" rows="1"></textarea>
+      <button id="btn-send" disabled>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12"/>
+          <polyline points="12 5 19 12 12 19"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Deadlines Panel -->
+  <div id="fristen-panel" class="panel">
+    <div id="fristen-list">
+      <div class="empty-state">
+        <div class="empty-state-icon">📅</div>
+        <div class="empty-state-text" data-i18n="mobile.deadlines.empty">No open deadlines</div>
+        <div class="empty-state-hint" data-i18n="mobile.deadlines.emptyHint">Deadlines are detected automatically on import</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Panel -->
+  <div id="import-panel" class="panel">
+    <div class="import-section-title" data-i18n="mobile.import.title">Import document</div>
+
+    <div class="upload-area" id="upload-area">
+      <input type="file" id="file-input" accept="image/*,.pdf" multiple>
+      <div class="upload-icon">📄</div>
+      <div class="upload-title" data-i18n="mobile.import.choose">Choose a photo or PDF</div>
+      <div class="upload-hint" data-i18n="mobile.import.hint">JPG, PNG, PDF · max. 50 MB</div>
+    </div>
+
+    <div id="import-progress">
+      <div class="progress-label" id="progress-label" data-i18n="mobile.import.processing">Processing…</div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" id="progress-fill"></div>
+      </div>
+    </div>
+
+    <div id="import-result">
+      <div id="result-badge" class="result-badge"></div>
+      <div id="result-details"></div>
+      <button id="btn-import-another" data-i18n="mobile.import.another">Import another document</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const BASE = '';
+
+  // ── i18n ───────────────────────────────────────────────────────────────────
+  // Language, date locale and all texts come from the app (GET /api/i18n, see
+  // locales/*.json). The helpers mirror renderer/i18n.js.
+  const I18N = { lang: 'en', locale: 'en-GB', strings: {} };
+
+  function t(key, vars) {
+    const text = key in I18N.strings ? I18N.strings[key] : key;
+    if (!vars) return text;
+    return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  }
+
+  // Plural: "<key>.one" for n === 1, otherwise "<key>.other". {n} is always available.
+  function tn(key, n, vars) {
+    return t(`${key}.${n === 1 ? 'one' : 'other'}`, Object.assign({ n }, vars));
+  }
+
+  // Static texts name their key in an attribute:
+  //   data-i18n              text of the element
+  //   data-i18n-title        tooltip
+  //   data-i18n-placeholder  placeholder of an input
+  function applyI18n(root = document) {
+    root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    root.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+    root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  }
+
+  // If the request fails, the English default texts in the HTML stay and t()
+  // returns the key.
+  async function loadI18n() {
+    try {
+      const data = await (await fetch(`${BASE}/api/i18n`)).json();
+      if (!data || !data.strings) return;
+      Object.assign(I18N, data);
+      document.documentElement.lang = I18N.lang;
+      applyI18n();
+    } catch (_) {
+      // without the texts the English defaults in the HTML stay
+    } finally {
+      document.documentElement.classList.remove('loading');
+    }
+  }
+
+  // Everything below needs the texts, so it only runs once they are loaded (or the
+  // request has failed). The block reaches to the end of the script and is not indented.
+  loadI18n().then(() => {
+
+  let chatId = localStorage.getItem('chatId') ? parseInt(localStorage.getItem('chatId')) : null;
+  let sending = false;
+
+  // ── Tab switching ──────────────────────────────────────────────────────────
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.getElementById('chat-panel').classList.toggle('active', tab === 'chat');
+      document.getElementById('import-panel').classList.toggle('active', tab === 'import');
+      document.getElementById('fristen-panel').classList.toggle('active', tab === 'fristen');
+      if (tab === 'fristen') loadDeadlines();
+    });
+  });
+
+  // ── Deadlines ──────────────────────────────────────────────────────────────
+  const CAT_ICON = { cancellation: '✂️', payment: '💳', renewal: '🔄', tax: '🏛️', other: '📋' };
+
+  // Label of a deadline category; an unknown value is shown as it is
+  function catLabel(cat) {
+    const key = 'deadline.cat.' + cat;
+    return key in I18N.strings ? t(key) : cat;
+  }
+
+  function daysUntil(dateStr) {
+    if (!dateStr) return null;
+    const today = new Date(); today.setHours(0,0,0,0);
+    return Math.round((new Date(dateStr) - today) / 86400000);
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return null;
+    const [y, m, d] = dateStr.split('-');
+    const date = new Date(Number(y), Number(m) - 1, Number(d));
+    if (isNaN(date)) return dateStr;
+    return date.toLocaleDateString(I18N.locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  async function loadDeadlines() {
+    const list = document.getElementById('fristen-list');
+    list.innerHTML = '<div class="empty-state"><div class="empty-state-icon">⏳</div><div class="empty-state-text">' + esc(t('mobile.loading')) + '</div></div>';
+    try {
+      const res = await fetch(`${BASE}/api/deadlines`);
+      const deadlines = await res.json();
+
+      // Update the badge
+      const urgent = deadlines.filter(d => {
+        const days = daysUntil(d.deadline_date);
+        return days !== null && days <= 7;
+      });
+      const badge = document.getElementById('fristen-badge');
+      if (urgent.length > 0) {
+        badge.textContent = urgent.length;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+
+      if (!deadlines.length) {
+        list.innerHTML = `<div class="empty-state">
+          <div class="empty-state-icon">📅</div>
+          <div class="empty-state-text">${esc(t('mobile.deadlines.empty'))}</div>
+          <div class="empty-state-hint">${esc(t('mobile.deadlines.emptyHint'))}</div>
+        </div>`;
+        return;
+      }
+
+      // Sort: overdue first, then by date, then those without a date
+      deadlines.sort((a, b) => {
+        if (!a.deadline_date && !b.deadline_date) return 0;
+        if (!a.deadline_date) return 1;
+        if (!b.deadline_date) return -1;
+        return a.deadline_date.localeCompare(b.deadline_date);
+      });
+
+      list.innerHTML = '';
+      deadlines.forEach(d => {
+        const days = daysUntil(d.deadline_date);
+        let urgencyClass = '';
+        let countdownText = '';
+        let countdownClass = '';
+
+        if (days === null) {
+          countdownText = t('mobile.deadlines.noDate');
+          countdownClass = 'ok-text';
+        } else if (days < 0) {
+          urgencyClass = 'overdue';
+          countdownText = tn('mobile.deadlines.overdue', Math.abs(days));
+          countdownClass = 'overdue-text';
+        } else if (days === 0) {
+          urgencyClass = 'overdue';
+          countdownText = t('mobile.deadlines.dueToday');
+          countdownClass = 'overdue-text';
+        } else if (days <= 7) {
+          urgencyClass = 'urgent';
+          countdownText = tn('mobile.deadlines.inDays', days);
+          countdownClass = 'urgent-text';
+        } else if (days <= 30) {
+          urgencyClass = 'soon';
+          countdownText = tn('mobile.deadlines.inDays', days);
+          countdownClass = 'soon-text';
+        } else {
+          countdownText = tn('mobile.deadlines.inDays', days);
+          countdownClass = 'ok-text';
+        }
+
+        const icon = CAT_ICON[d.category] || '📋';
+        const card = document.createElement('div');
+        card.className = `deadline-card ${urgencyClass}`;
+        card.innerHTML = `
+          <div class="deadline-header">
+            <span class="deadline-cat">${icon} ${esc(catLabel(d.category))}</span>
+            ${d.deadline_date ? `<span class="deadline-date-badge">${formatDate(d.deadline_date)}</span>` : ''}
+          </div>
+          <div class="deadline-title">${esc(d.title)}</div>
+          <div class="deadline-countdown ${countdownClass}">${esc(countdownText)}${d.doc_institution ? ' · ' + esc(d.doc_institution) : ''}</div>
+          ${d.description ? `<div class="deadline-desc">${esc(d.description)}</div>` : ''}
+        `;
+        list.appendChild(card);
+      });
+    } catch (e) {
+      list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><div class="empty-state-text">${esc(t('mobile.deadlines.loadError'))}</div></div>`;
+    }
+  }
+
+  // Update the badge without opening the panel (on load and after an import)
+  function loadDeadlineBadge() {
+    fetch(`${BASE}/api/deadlines`).then(r => r.json()).then(deadlines => {
+      const urgent = deadlines.filter(d => { const days = daysUntil(d.deadline_date); return days !== null && days <= 7; });
+      const badge = document.getElementById('fristen-badge');
+      badge.textContent = urgent.length;
+      badge.style.display = urgent.length > 0 ? 'inline-block' : 'none';
+    }).catch(() => {});
+  }
+  loadDeadlineBadge();
+
+  // ── New Chat ───────────────────────────────────────────────────────────────
+  document.getElementById('btn-new-chat').addEventListener('click', async () => {
+    const res = await fetch(`${BASE}/api/chat/new`, { method: 'POST' });
+    const data = await res.json();
+    chatId = data.chatId;
+    localStorage.setItem('chatId', chatId);
+    document.getElementById('chat-messages').innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-icon">💬</div>
+        <div class="empty-state-text">${esc(t('mobile.chat.started'))}</div>
+        <div class="empty-state-hint">${esc(t('mobile.chat.startedHint'))}</div>
+      </div>`;
+  });
+
+  // ── Auto-init chat on first load ───────────────────────────────────────────
+  (async () => {
+    if (!chatId) {
+      const res = await fetch(`${BASE}/api/chat/new`, { method: 'POST' });
+      const data = await res.json();
+      chatId = data.chatId;
+      localStorage.setItem('chatId', chatId);
+    } else {
+      // Load existing history
+      try {
+        const res = await fetch(`${BASE}/api/chat/${chatId}/messages`);
+        if (!res.ok) throw new Error('Chat not found');
+        const msgs = await res.json();
+        if (msgs.length > 0) {
+          const container = document.getElementById('chat-messages');
+          container.innerHTML = '';
+          msgs.forEach(m => appendMessage(m.role, m.content));
+          scrollToBottom();
+        }
+      } catch (e) {
+        // Chat no longer exists (e.g. after an app restart) → create a new one
+        const res = await fetch(`${BASE}/api/chat/new`, { method: 'POST' });
+        const data = await res.json();
+        chatId = data.chatId;
+        localStorage.setItem('chatId', chatId);
+      }
+    }
+  })();
+
+  // ── Chat Input ─────────────────────────────────────────────────────────────
+  const input = document.getElementById('chat-input');
+  const btnSend = document.getElementById('btn-send');
+
+  input.addEventListener('input', () => {
+    btnSend.disabled = !input.value.trim() || sending;
+    // Auto-resize
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!btnSend.disabled) sendMessage();
+    }
+  });
+
+  btnSend.addEventListener('click', sendMessage);
+
+  async function sendMessage() {
+    const text = input.value.trim();
+    if (!text || sending) return;
+
+    sending = true;
+    btnSend.disabled = true;
+    input.value = '';
+    input.style.height = 'auto';
+
+    // Remove empty state
+    const container = document.getElementById('chat-messages');
+    const empty = container.querySelector('.empty-state');
+    if (empty) empty.remove();
+
+    appendMessage('user', text);
+    const thinkingEl = appendMessage('thinking', t('mobile.chat.thinking'));
+    scrollToBottom();
+
+    try {
+      const res = await fetch(`${BASE}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId, message: text })
+      });
+      const data = await res.json();
+      thinkingEl.remove();
+
+      if (data.text) {
+        appendMessage('assistant', data.text);
+        if (data.sources && data.sources.length > 0) {
+          const srcEl = document.createElement('div');
+          srcEl.className = 'msg-sources';
+          srcEl.textContent = '📎 ' + data.sources.join(', ');
+          container.appendChild(srcEl);
+        }
+      } else {
+        appendMessage('assistant', '⚠️ ' + t('mobile.chat.error', { message: data.error || t('mobile.chat.unknownError') }));
+      }
+    } catch (e) {
+      thinkingEl.remove();
+      appendMessage('assistant', '⚠️ ' + t('mobile.chat.connectionError'));
+    }
+
+    sending = false;
+    btnSend.disabled = !input.value.trim();
+    scrollToBottom();
+  }
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // Small Markdown subset (bold, lists) for answers; the text is fully escaped
+  // beforehand.
+  function mdToHtml(text) {
+    const inline = (s) => s
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+    const out = [];
+    let list = null;
+    const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    for (const raw of esc(text).split('\n')) {
+      const line = raw.trimEnd();
+      let m;
+      if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
+        if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; }
+        out.push(`<li>${inline(m[1])}</li>`);
+      } else if ((m = line.match(/^\s*(\d+)[.)]\s+(.*)$/))) {
+        if (list !== 'ol') { close(); out.push('<ol>'); list = 'ol'; }
+        out.push(`<li value="${m[1]}">${inline(m[2])}</li>`);
+      } else if ((m = line.match(/^#{1,4}\s+(.*)$/))) {
+        close(); out.push(`<div class="md-h">${inline(m[1])}</div>`);
+      } else if (!line.trim()) {
+        close(); out.push('<div class="md-gap"></div>');
+      } else {
+        close(); out.push(`<div>${inline(line)}</div>`);
+      }
+    }
+    close();
+    return out.join('');
+  }
+
+  function appendMessage(role, text) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + role;
+    if (role === 'assistant') el.innerHTML = mdToHtml(text);
+    else el.textContent = text;
+    document.getElementById('chat-messages').appendChild(el);
+    return el;
+  }
+
+  function scrollToBottom() {
+    const container = document.getElementById('chat-messages');
+    container.scrollTop = container.scrollHeight;
+  }
+
+  // ── Import ─────────────────────────────────────────────────────────────────
+  // Files go to PaperAI's inbox and are processed there as soon as the graphics
+  // card is free. The phone does not have to wait for that.
+  const fileInput = document.getElementById('file-input');
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) uploadFiles([...fileInput.files]);
+  });
+
+  let inboxTimer = null;
+
+  async function uploadFiles(files) {
+    const progress = document.getElementById('import-progress');
+    const result = document.getElementById('import-result');
+    const label = document.getElementById('progress-label');
+    const fill = document.getElementById('progress-fill');
+
+    document.getElementById('upload-area').style.display = 'none';
+    result.style.display = 'none';
+    progress.style.display = 'block';
+
+    let sent = 0;
+    const errors = [];
+    for (let i = 0; i < files.length; i++) {
+      label.textContent = files.length > 1 ? t('mobile.import.uploadingOf', { n: i + 1, total: files.length }) : t('mobile.import.uploading');
+      fill.style.width = Math.round((i / files.length) * 100) + '%';
+      try {
+        const formData = new FormData();
+        formData.append('file', files[i]);
+        const res = await fetch(`${BASE}/api/upload`, { method: 'POST', body: formData });
+        const data = await res.json();
+        if (data.queued) sent++;
+        else errors.push(data.error || t('mobile.error'));
+      } catch (e) {
+        errors.push(t('mobile.import.noConnection'));
+      }
+    }
+    fill.style.width = '100%';
+    fileInput.value = '';
+
+    setTimeout(() => {
+      progress.style.display = 'none';
+      result.style.display = 'flex';
+      result.style.flexDirection = 'column';
+      showResult(sent, errors);
+    }, 300);
+  }
+
+  function showResult(sent, errors) {
+    const badge = document.getElementById('result-badge');
+    const details = document.getElementById('result-details');
+    let html = '';
+    if (sent) {
+      badge.className = 'result-badge success';
+      badge.textContent = tn('mobile.import.inInbox', sent);
+      html += '<div class="inbox-line" id="inbox-line"></div>';
+    } else {
+      badge.className = 'result-badge error';
+      badge.textContent = t('mobile.error');
+    }
+    for (const e of [...new Set(errors)]) html += `<div class="result-row">${esc(e)}</div>`;
+    details.innerHTML = html;
+    if (sent) watchInbox();
+  }
+
+  // Shows how far PaperAI has got with the inbox, until it is empty
+  async function watchInbox() {
+    clearTimeout(inboxTimer);
+    const line = document.getElementById('inbox-line');
+    if (!line) return;
+    try {
+      const s = await (await fetch(`${BASE}/api/inbox`)).json();
+      if (s.current) {
+        line.textContent = `${s.current.step}${s.current.pages ? ` ${s.current.page}/${s.current.pages}` : ''}${s.queued ? ` · ${t('inbox.more', { n: s.queued })}` : ''}`;
+      } else if (s.queued) {
+        line.textContent = `${t('inbox.queued', { n: s.queued })}${s.waiting ? ' · ' + s.waiting : ''}`;
+      } else {
+        line.textContent = `${t('mobile.inbox.filed')}${s.review ? ` · ${t('mobile.inbox.review', { n: s.review })}` : ''}${s.failed ? ` · ${t('mobile.inbox.failed', { n: s.failed })}` : ''}`;
+        loadDeadlineBadge();
+        return;
+      }
+    } catch (_) {
+      line.textContent = '';
+    }
+    inboxTimer = setTimeout(watchInbox, 4000);
+  }
+
+  document.getElementById('btn-import-another').addEventListener('click', () => {
+    clearTimeout(inboxTimer);
+    document.getElementById('import-result').style.display = 'none';
+    document.getElementById('upload-area').style.display = 'block';
+  });
+
+  }); // loadI18n().then
+</script>
+</body>
+</html>
