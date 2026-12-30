@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="PaperAI: paper in, order out" width="100%">
+  <img src="docs/banner.png" alt="PaperAI: for people who hate paperwork" width="100%">
 </p>
 
 <p align="center">
