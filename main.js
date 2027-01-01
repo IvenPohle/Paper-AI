@@ -9,7 +9,7 @@ function hashFile(filePath) {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
-let dbService, fileService, configService, llamaService, ocrService, classifyService, deadlineService, chatService, inboxService;
+let dbService, fileService, configService, llamaService, ocrService, classifyService, deadlineService, chatService, inboxService, webService;
 let webServer = null;
 
 // Only one PaperAI at a time: two instances would process the same inbox twice
@@ -194,6 +194,7 @@ app.whenReady().then(async () => {
   deadlineService  = require('./services/deadlineService');
   chatService      = require('./services/chatService');
   inboxService     = require('./services/inboxService');
+  webService       = require('./services/webService');
 
   configService.migrate();
   // Interface language: the setting, or the language of the system
@@ -441,7 +442,7 @@ ipcMain.handle('llm-unload', async () => { await llamaService.stopServer(); retu
 
 ipcMain.handle('get-settings', async () => {
   // Autostart is not part of the configuration: what counts is what Windows has registered
-  return { language: 'auto', ...llamaService.DEFAULTS, ...configService.getConfig(), autostart: getAutostart() };
+  return { language: 'auto', ...llamaService.DEFAULTS, ...webService.DEFAULTS, ...configService.getConfig(), autostart: getAutostart() };
 });
 
 ipcMain.handle('save-settings', async (event, settings) => {
@@ -479,7 +480,8 @@ ipcMain.handle('chat-delete', async (event, id) => {
   return { success: true };
 });
 
-ipcMain.handle('chat-send', async (event, { chatId, message, history }) => {
+// web: research this question on the internet (only if it is switched on in the settings)
+ipcMain.handle('chat-send', async (event, { chatId, message, history, web }) => {
   try {
     // Set the title from the first message
     const existing = dbService.getChatMessages(chatId);
@@ -489,7 +491,8 @@ ipcMain.handle('chat-send', async (event, { chatId, message, history }) => {
     }
 
     // Search and answer; the answer goes to the window piece by piece
-    const { text: responseText, docGroups } = await chatService.answer(message, history || [], {
+    const { text: responseText, docGroups, web: webInfo } = await chatService.answer(message, history || [], {
+      web: web === true,
       onStage: (stage) => sendTo(event.sender, 'chat-progress', { chatId, stage }),
       onDelta: (delta) => sendTo(event.sender, 'chat-progress', { chatId, delta }),
     });
@@ -497,7 +500,7 @@ ipcMain.handle('chat-send', async (event, { chatId, message, history }) => {
     // Save the messages
     const docIds = docGroups.map(d => d.docId);
     dbService.insertChatMessage(chatId, 'user', message, null);
-    dbService.insertChatMessage(chatId, 'assistant', responseText, docIds.length > 0 ? JSON.stringify(docIds) : null);
+    dbService.insertChatMessage(chatId, 'assistant', responseText, docIds.length > 0 ? JSON.stringify(docIds) : null, webInfo ? JSON.stringify(webInfo) : null);
 
     // 5. Return document objects for the UI
     const docs = docGroups.map(d => ({
@@ -510,7 +513,7 @@ ipcMain.handle('chat-send', async (event, { chatId, message, history }) => {
       stored_path: d.storedPath
     }));
 
-    return { success: true, text: responseText, docs };
+    return { success: true, text: responseText, docs, web: webInfo };
   } catch (err) {
     console.error('[Chat] Error:', err.message);
     return { success: false, error: err.message };
@@ -553,7 +556,7 @@ async function startWebServer(port) {
 
   // Interface texts for the mobile page (same language as the desktop window)
   expressApp.get('/api/i18n', (req, res) => {
-    res.json({ lang: i18n.getLanguage(), locale: i18n.dateLocale(), strings: i18n.strings() });
+    res.json({ lang: i18n.getLanguage(), locale: i18n.dateLocale(), strings: i18n.strings(), web: webService.isEnabled() });
   });
 
   expressApp.post('/api/chat/new', (req, res) => {
@@ -572,7 +575,7 @@ async function startWebServer(port) {
   });
 
   expressApp.post('/api/chat', async (req, res) => {
-    const { chatId, message } = req.body;
+    const { chatId, message, web } = req.body;
     if (!chatId || !message)
       return res.status(400).json({ error: 'chatId and message are required' });
     try {
@@ -584,13 +587,14 @@ async function startWebServer(port) {
         dbService.updateChatTitle(chatId, title);
       }
 
-      const { text: responseText, docGroups } = await chatService.answer(message, history);
+      const { text: responseText, docGroups, web: webInfo } = await chatService.answer(message, history, { web: web === true });
 
       dbService.insertChatMessage(chatId, 'user', message, null);
       dbService.insertChatMessage(chatId, 'assistant', responseText,
-        docGroups.length > 0 ? JSON.stringify(docGroups.map(d => d.docId)) : null);
+        docGroups.length > 0 ? JSON.stringify(docGroups.map(d => d.docId)) : null,
+        webInfo ? JSON.stringify(webInfo) : null);
 
-      res.json({ text: responseText, sources: docGroups.map(d => d.filename) });
+      res.json({ text: responseText, sources: docGroups.map(d => d.filename), web: webInfo });
     } catch (e) {
       console.error('[WebServer] Chat error:', e.message);
       res.status(500).json({ error: e.message });

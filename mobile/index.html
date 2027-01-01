@@ -186,6 +186,40 @@
       padding: 0 4px;
     }
 
+    .msg-web {
+      align-self: flex-start;
+      max-width: 88%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: -4px;
+      padding: 0 4px;
+      font-size: 13px;
+    }
+    .msg-web-query { color: var(--text-2); }
+    .msg-web a { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; padding: 3px 0; }
+    .msg-web-error { color: var(--red); }
+    .msg .md-table { overflow-x: auto; margin: 8px 0; }
+    .msg .md-table table { border-collapse: collapse; font-size: 14px; }
+    .msg .md-table th, .msg .md-table td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+
+    #btn-web {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 0;
+    }
+    #btn-web[hidden] { display: none; }
+    #btn-web.active { background: rgba(124, 111, 247, 0.16); border-color: rgba(124, 111, 247, 0.4); color: var(--accent); }
+
     #chat-input-row {
       display: flex;
       align-items: flex-end;
@@ -487,6 +521,13 @@
     </div>
     <div id="chat-input-row">
       <textarea id="chat-input" placeholder="Type a message…" data-i18n-placeholder="mobile.chat.placeholder" rows="1"></textarea>
+      <!-- Shown only if web search is switched on in the app's settings -->
+      <button id="btn-web" type="button" hidden aria-pressed="false" title="Search the web" data-i18n-title="web.toggle">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        </svg>
+      </button>
       <button id="btn-send" disabled>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <line x1="5" y1="12" x2="19" y2="12"/>
@@ -748,7 +789,10 @@
         if (msgs.length > 0) {
           const container = document.getElementById('chat-messages');
           container.innerHTML = '';
-          msgs.forEach(m => appendMessage(m.role, m.content));
+          msgs.forEach(m => {
+            appendMessage(m.role, m.content);
+            try { if (m.web_refs) appendWeb(JSON.parse(m.web_refs)); } catch (_) {}
+          });
           scrollToBottom();
         }
       } catch (e) {
@@ -764,6 +808,15 @@
   // ── Chat Input ─────────────────────────────────────────────────────────────
   const input = document.getElementById('chat-input');
   const btnSend = document.getElementById('btn-send');
+  const btnWeb = document.getElementById('btn-web');
+  let webOn = false;
+
+  btnWeb.hidden = !I18N.web;
+  btnWeb.addEventListener('click', () => {
+    webOn = !webOn;
+    btnWeb.classList.toggle('active', webOn);
+    btnWeb.setAttribute('aria-pressed', String(webOn));
+  });
 
   input.addEventListener('input', () => {
     btnSend.disabled = !input.value.trim() || sending;
@@ -803,7 +856,7 @@
       const res = await fetch(`${BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chatId, message: text })
+        body: JSON.stringify({ chatId, message: text, web: webOn })
       });
       const data = await res.json();
       thinkingEl.remove();
@@ -816,6 +869,7 @@
           srcEl.textContent = '📎 ' + data.sources.join(', ');
           container.appendChild(srcEl);
         }
+        if (data.web) appendWeb(data.web);
       } else {
         appendMessage('assistant', '⚠️ ' + t('mobile.chat.error', { message: data.error || t('mobile.chat.unknownError') }));
       }
@@ -834,7 +888,7 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // Small Markdown subset (bold, lists) for answers; the text is fully escaped
+  // Small Markdown subset (bold, lists, tables) for answers; the text is fully escaped
   // beforehand.
   function mdToHtml(text) {
     const inline = (s) => s
@@ -843,9 +897,21 @@
     const out = [];
     let list = null;
     const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
-    for (const raw of esc(text).split('\n')) {
-      const line = raw.trimEnd();
+    const lines = esc(text).split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trimEnd();
       let m;
+      // Table: a head row, a row of dashes, then the rows
+      if (/^\s*\|.*\|$/.test(line) && /^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(lines[i + 1] || '')) {
+        close();
+        const cells = (l, tag) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => `<${tag}>${inline(c.trim())}</${tag}>`).join('');
+        const rows = [];
+        const head = cells(line, 'th');
+        for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(`<tr>${cells(lines[i], 'td')}</tr>`);
+        i--;
+        out.push(`<div class="md-table"><table><tr>${head}</tr>${rows.join('')}</table></div>`);
+        continue;
+      }
       if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
         if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; }
         out.push(`<li>${inline(m[1])}</li>`);
@@ -871,6 +937,34 @@
     else el.textContent = text;
     document.getElementById('chat-messages').appendChild(el);
     return el;
+  }
+
+  // Below an answer: what was searched on the web and which pages were read
+  function appendWeb(web) {
+    const box = document.createElement('div');
+    box.className = 'msg-web';
+    for (const q of web.queries || []) {
+      const el = document.createElement('div');
+      el.className = 'msg-web-query';
+      el.textContent = '🔎 ' + q;
+      box.appendChild(el);
+    }
+    for (const s of web.sources || []) {
+      if (!/^https?:\/\//i.test(s.url)) continue;
+      const a = document.createElement('a');
+      a.href = s.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = `[W${s.n}] ${s.title} · ${s.host}`;
+      box.appendChild(a);
+    }
+    if (web.error) {
+      const el = document.createElement('div');
+      el.className = 'msg-web-error';
+      el.textContent = t('web.error.' + web.error);
+      box.appendChild(el);
+    }
+    if (box.children.length) document.getElementById('chat-messages').appendChild(box);
   }
 
   function scrollToBottom() {

@@ -78,6 +78,10 @@
       <span id="llm-dot"></span>
       <span id="llm-status-text" data-i18n="html.llm.checking">Checking...</span>
     </div>
+    <div id="lang-switch" role="group" title="Language" data-i18n-title="html.settings.language">
+      <button type="button" data-lang="en">EN</button>
+      <button type="button" data-lang="de">DE</button>
+    </div>
     <button id="btn-settings" class="tab-settings-btn">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <circle cx="12" cy="12" r="3"/>
@@ -328,6 +332,13 @@
       <!-- Input -->
       <div id="chat-input-row">
         <textarea id="chat-input" placeholder="Ask a question..." data-i18n-placeholder="html.chat.placeholder" rows="1"></textarea>
+        <!-- Shown only if web search is switched on in the settings -->
+        <button id="btn-chat-web" class="hidden" type="button" aria-pressed="false" title="Search the web" data-i18n-title="web.toggle">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+          </svg>
+        </button>
         <button id="btn-chat-send" class="btn-primary">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
@@ -525,6 +536,37 @@
           <div class="settings-btn-row" style="margin-top:14px">
             <button id="btn-llm-folder" class="btn-secondary btn-sm" data-i18n="html.settings.modelFolder">Model folder</button>
             <button id="btn-llm-unload" class="btn-secondary btn-sm" data-i18n="html.settings.unloadNow">Unload now</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Internet access for the chat: off unless switched on here (see services/webService.js) -->
+      <div class="settings-section">
+        <div class="settings-section-title settings-title-row">
+          <span data-i18n="html.settings.web">Internet</span>
+          <button type="button" id="btn-web-info" class="info-btn" aria-expanded="false" aria-controls="web-info" title="What leaves this computer" data-i18n-title="html.settings.webInfoTitle">i</button>
+        </div>
+        <div id="web-info" class="settings-hint hidden" data-i18n="html.settings.webInfo">If the globe is on for a question, the local model writes up to three search queries from your question and documents, e.g. provider, tariff, consumption, town. These go to the search service, and the result pages are opened. The documents themselves stay on this computer. Every query is listed under the answer.</div>
+        <div class="settings-row settings-row-inline">
+          <label for="toggle-web" data-i18n="html.settings.webSearch">Web search in chat</label>
+          <label class="switch">
+            <input type="checkbox" id="toggle-web">
+            <span class="switch-track"></span>
+          </label>
+        </div>
+        <div id="web-options" class="hidden">
+          <div class="settings-row">
+            <label for="select-web-provider" data-i18n="html.settings.webProvider">Search service</label>
+            <select id="select-web-provider">
+              <option value="tavily">Tavily</option>
+              <option value="brave">Brave Search</option>
+              <option value="searxng">SearXNG</option>
+            </select>
+          </div>
+          <div class="settings-row" style="margin-top:12px">
+            <label for="input-web-key" id="web-key-label"></label>
+            <input id="input-web-key" type="password" autocomplete="off" spellcheck="false">
+            <a id="web-key-link" class="settings-address"></a>
           </div>
         </div>
       </div>

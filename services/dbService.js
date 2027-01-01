@@ -104,6 +104,8 @@ function init() {
 
   // Migration: add the file_hash column to existing databases
   try { db.exec(`ALTER TABLE documents ADD COLUMN file_hash TEXT`); } catch (_) {}
+  // Migration: web sources of a chat answer (see webService.js)
+  try { db.exec(`ALTER TABLE chat_messages ADD COLUMN web_refs TEXT`); } catch (_) {}
 
   db.exec(`
     CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON document_chunks BEGIN
@@ -591,11 +593,12 @@ function getChatById(id) {
 }
 
 function getChatMessages(chatId) {
-  return db.prepare(`SELECT id, role, content, doc_refs, created_at FROM chat_messages WHERE chat_id = ? ORDER BY id ASC`).all(chatId);
+  return db.prepare(`SELECT id, role, content, doc_refs, web_refs, created_at FROM chat_messages WHERE chat_id = ? ORDER BY id ASC`).all(chatId);
 }
 
-function insertChatMessage(chatId, role, content, docRefs) {
-  const result = db.prepare(`INSERT INTO chat_messages (chat_id, role, content, doc_refs) VALUES (?, ?, ?, ?)`).run(chatId, role, content, docRefs || null);
+// webRefs: JSON of what was searched and read on the internet for this answer, or null
+function insertChatMessage(chatId, role, content, docRefs, webRefs) {
+  const result = db.prepare(`INSERT INTO chat_messages (chat_id, role, content, doc_refs, web_refs) VALUES (?, ?, ?, ?, ?)`).run(chatId, role, content, docRefs || null, webRefs || null);
   db.prepare(`UPDATE chats SET updated_at = datetime('now') WHERE id = ?`).run(chatId);
   return result.lastInsertRowid;
 }

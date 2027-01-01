@@ -65,7 +65,7 @@ contextBridge.exposeInMainWorld('vault', {
   chatGetMessages: (chatId) => ipcRenderer.invoke('chat-get-messages', chatId),
   chatRename: (id, title) => ipcRenderer.invoke('chat-rename', { id, title }),
   chatDelete: (id) => ipcRenderer.invoke('chat-delete', id),
-  chatSend: (chatId, message, history) => ipcRenderer.invoke('chat-send', { chatId, message, history }),
+  chatSend: (chatId, message, history, web) => ipcRenderer.invoke('chat-send', { chatId, message, history, web }),
   onChatProgress: (cb) => ipcRenderer.on('chat-progress', (_, data) => cb(data)),
 
   // Mobile web server

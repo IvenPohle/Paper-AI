@@ -17,13 +17,14 @@ card reads every page, splits the stack into separate letters, files each one by
 category, sender and date, and puts the deadlines it finds into a calendar.
 Afterwards you can search everything or simply ask.
 
-Nothing leaves your computer. There is no cloud, no account and no telemetry.
+Your documents never leave your computer. There is no cloud, no account and no
+telemetry. Web search for the chat is optional and off until you switch it on.
 
 <p align="center">
   <img src="docs/screenshots/vault.png" alt="The vault: documents sorted by category, with the details of one letter" width="100%">
 </p>
 
-<p align="center"><sub>All screenshots show made-up sample documents.</sub></p>
+<p align="center"><sub>All screenshots show made-up documents and offers.</sub></p>
 
 ## What it does
 
@@ -45,10 +46,13 @@ Nothing leaves your computer. There is no cloud, no account and no telemetry.
   place.
 - **Chat.** Ask questions across all documents and get answers with the source
   letters attached.
+- **Web search, if you want it.** Ask whether your electricity contract is still a
+  good deal: the model takes the key facts from your documents, looks up current
+  offers and compares them, with numbered sources. You decide per question.
 - **Phone.** A small web page in your home network (or over Tailscale) lets you
   photograph a letter, check deadlines and chat from the sofa.
 - **English and German.** The interface follows your system language and can be
-  switched in the settings. Documents can be in any language the model reads.
+  switched in the header. Documents can be in any language the model reads.
 
 ## How a stack travels
 
@@ -78,6 +82,10 @@ card is free for other things in between.
 | Review | Inbox at work |
 | --- | --- |
 | <img src="docs/screenshots/review.png" alt="A document marked for review"> | <img src="docs/screenshots/inbox.png" alt="Import tab with the inbox working through a scan"> |
+
+<p align="center">
+  <img src="docs/screenshots/web.png" alt="Chat answer that compares a contract with offers from the web, with sources" width="100%">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/mobile-chat.png" alt="Mobile page: chat" width="24%">
@@ -176,6 +184,17 @@ notification area next to the clock and keeps working through the inbox. The
 tray menu shows what it is doing and has "Quit". Both this and "Start with
 Windows" are switches in the settings.
 
+**Web search.** Switch it on under Settings › Internet and choose a search service:
+
+| Service | What you need |
+| --- | --- |
+| [Tavily](https://app.tavily.com) | A free key is recommended. Without one only a few requests are answered, sometimes none. |
+| [Brave Search](https://api-dashboard.search.brave.com) | A key |
+| [SearXNG](https://github.com/searxng/searxng) | The address of your own instance with the JSON format enabled |
+
+A globe then appears next to the chat field. While it is on, questions are researched
+on the web. Links you put into a question are read directly.
+
 **Phone.** The settings show the address of the mobile page. It only answers
 inside private networks (home network, Tailscale) and has no password, so do
 not forward its port to the internet.
@@ -184,7 +203,16 @@ not forward its port to the internet.
 
 - Documents, database and settings live in the `data` folder next to the app.
 - The model runs locally through `llama-server` on `127.0.0.1`.
-- The app makes no requests to the internet. Fonts are bundled.
+- With web search off, which is the default, the app makes no requests to the
+  internet. Fonts are bundled.
+- With web search on, a question asked with the globe sends up to three search queries
+  to the search service and opens the pages it finds. The local model writes the queries
+  from your question and documents, so they can contain facts such as provider, tariff,
+  consumption or town. It is told to leave out personal details; e-mail addresses,
+  account numbers and long numbers are also removed by the app. Names cannot be
+  filtered reliably. Document text is never sent, and every query is listed under
+  the answer.
+- Web pages are only read from public addresses, never from your own network.
 - The mobile page is served only to private network addresses.
 
 ## Under the hood
@@ -216,6 +244,7 @@ services/
   classifyService.js     Category, sender, type, date
   deadlineService.js     Deadline extraction
   chatService.js         Chat across all documents (retrieval + answer)
+  webService.js          Optional web search: queries, pages, sources
   dbService.js           SQLite database and full-text search
   fileService.js         Vault folders and file names
   configService.js       data/config.json
@@ -244,6 +273,10 @@ Everything the settings dialog offers is stored in `data/config.json`:
 | `inboxWaitForGpu` | Wait for a free graphics card before processing | `true` |
 | `runInBackground` | Keep running in the notification area | `true` |
 | `webServerPort` | Port of the mobile page | `3000` |
+| `webSearch` | Web search in the chat | `false` |
+| `webProvider` | `tavily`, `brave` or `searxng` | `tavily` |
+| `webTavilyKey`, `webBraveKey` | Key of the search service (stored as plain text) | empty |
+| `webSearxngUrl` | Address of your SearXNG instance | empty |
 
 `electron . --quit` in the project folder cleanly ends a running PaperAI, for
 example from a script.
@@ -258,9 +291,9 @@ that it is useful to others. It has been developed and run on a single machine
 
 What has been verified so far: reading, classification, deadline extraction and
 chat were run against the real model with an earlier version of the German
-prompts. The current pipeline (inbox folder, stack splitting, both languages) is
-covered by tests with a mocked model and has not yet been run end to end against
-the real model. Expect rough edges and please report them.
+prompts. The current pipeline (inbox folder, stack splitting, both languages, web
+search) is covered by tests with a mocked model and has not yet been run end to end
+against the real model. Expect rough edges and please report them.
 
 Not there yet: installers, Linux and macOS support, encryption of the vault.
 

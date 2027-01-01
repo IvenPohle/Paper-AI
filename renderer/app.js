@@ -18,6 +18,8 @@ const state = {
   activeChatId: null,
   chatHistory: [],        // { role, content } of the current chat
   chatPending: null,      // answer in progress: { chatId, el, text, stage, frame }
+  webEnabled: false,      // web search is switched on in the settings
+  chatWeb: false,         // the globe in the chat: research the next question on the web
   llm: null               // last known state of the model
 };
 
@@ -58,6 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initDeadlineDialog();
   initExtractDialog();
   initChat();
+  initLangSwitch();
 
   window.vault.onLlmState(renderLlmStatus);
   window.vault.onChatProgress(onChatProgress);
@@ -67,7 +70,46 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Register the progress events
   window.vault.onImportProgress(handleImportProgress);
+
+  await refreshWebToggle();
+  await restoreView();
 });
+
+/* ── Language switch in the header ───────────────────────────────────────── */
+function initLangSwitch() {
+  for (const btn of document.querySelectorAll('#lang-switch button')) {
+    const active = btn.dataset.lang === I18N.lang;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.addEventListener('click', () => switchLanguage(btn.dataset.lang));
+  }
+}
+
+// The window is loaded again in the new language. Tab and chat are remembered so that
+// it opens where it was.
+async function switchLanguage(lang) {
+  if (lang === I18N.lang || state.isProcessing || state.chatPending) return;
+  const draft = document.getElementById('chat-input').value;
+  sessionStorage.setItem('view', JSON.stringify({ tab: state.tab, chatId: state.activeChatId, web: state.chatWeb, draft }));
+  await window.vault.saveSettings({ language: lang });
+}
+
+// Reloading would cut off a running import or an answer that is being written
+function updateLangSwitch() {
+  const busy = state.isProcessing || !!state.chatPending;
+  for (const btn of document.querySelectorAll('#lang-switch button')) btn.disabled = busy;
+}
+
+async function restoreView() {
+  let view = null;
+  try { view = JSON.parse(sessionStorage.getItem('view')); } catch (_) {}
+  sessionStorage.removeItem('view');
+  if (!view) return;
+  if (view.tab && view.tab !== state.tab) switchTab(view.tab);
+  if (view.chatId) await selectChat(view.chatId);
+  if (view.draft) document.getElementById('chat-input').value = view.draft;
+  setChatWeb(view.web === true);
+}
 
 /* ── Inbox folder ────────────────────────────────────────────────────────── */
 let docsReloadTimer = null;
@@ -622,6 +664,7 @@ function initFolderImportButton() {
 async function startImport(filePaths) {
   if (state.isProcessing) return;
   state.isProcessing = true;
+  updateLangSwitch();
   document.getElementById('btn-import').disabled = true;
   document.getElementById('btn-import-folder').disabled = true;
 
@@ -635,6 +678,7 @@ async function startImport(filePaths) {
   }
 
   state.isProcessing = false;
+  updateLangSwitch();
   document.getElementById('btn-import').disabled = false;
   document.getElementById('btn-import-folder').disabled = false;
 
@@ -880,14 +924,48 @@ function initSettings() {
     renderLlmStatus(await window.vault.llmUnload());
   });
 
+  document.getElementById('toggle-web').addEventListener('change', renderWebSettings);
+  document.getElementById('select-web-provider').addEventListener('change', renderWebSettings);
+  document.getElementById('input-web-key').addEventListener('input', (e) => {
+    webFields[WEB_PROVIDERS[document.getElementById('select-web-provider').value].key] = e.target.value;
+  });
+  document.getElementById('btn-web-info').addEventListener('click', (e) => {
+    const hidden = document.getElementById('web-info').classList.toggle('hidden');
+    e.currentTarget.setAttribute('aria-expanded', String(!hidden));
+  });
+
   // A click on the overlay closes the dialog
   document.getElementById('settings-overlay').addEventListener('click', (e) => {
     if (e.target === document.getElementById('settings-overlay')) closeSettings();
   });
 }
 
+// Internet section: every search service has one field of its own, its key or its address
+const WEB_PROVIDERS = {
+  tavily:  { key: 'webTavilyKey',  label: 'app.settings.webKeyRecommended', link: 'https://app.tavily.com' },
+  brave:   { key: 'webBraveKey',   label: 'app.settings.webKey',         link: 'https://api-dashboard.search.brave.com' },
+  searxng: { key: 'webSearxngUrl', label: 'app.settings.webAddress',     link: '' },
+};
+const webFields = { webTavilyKey: '', webBraveKey: '', webSearxngUrl: '' };
+
+function renderWebSettings() {
+  const provider = WEB_PROVIDERS[document.getElementById('select-web-provider').value];
+  document.getElementById('web-options').classList.toggle('hidden', !document.getElementById('toggle-web').checked);
+  document.getElementById('web-key-label').textContent = t(provider.label);
+  const input = document.getElementById('input-web-key');
+  input.type = provider.key === 'webSearxngUrl' ? 'text' : 'password';
+  input.placeholder = provider.key === 'webSearxngUrl' ? 'http://localhost:8888' : '';
+  input.value = webFields[provider.key];
+  const link = document.getElementById('web-key-link');
+  link.classList.toggle('hidden', !provider.link);
+  link.textContent = provider.link ? t('app.settings.webGetKey') : '';
+  link.onclick = () => window.vault.openExternal(provider.link);
+}
+
 async function openSettings() {
   document.getElementById('settings-overlay').classList.remove('hidden');
+  document.getElementById('web-info').classList.add('hidden');
+  document.getElementById('btn-web-info').setAttribute('aria-expanded', 'false');
   document.getElementById('settings-models-loading').classList.remove('hidden');
   document.getElementById('settings-models-content').classList.add('hidden');
 
@@ -906,6 +984,10 @@ async function openSettings() {
     document.getElementById('toggle-background').checked = settings.runInBackground !== false;
     document.getElementById('toggle-autostart').checked = settings.autostart === true;
     document.getElementById('settings-language').value = settings.language || 'auto';
+    document.getElementById('toggle-web').checked = settings.webSearch === true;
+    document.getElementById('select-web-provider').value = settings.webProvider in WEB_PROVIDERS ? settings.webProvider : 'tavily';
+    for (const k of Object.keys(webFields)) webFields[k] = settings[k] || '';
+    renderWebSettings();
 
     const modelSelect = document.getElementById('select-llm-model');
     const projSelect = document.getElementById('select-llm-mmproj');
@@ -988,12 +1070,16 @@ async function saveSettings() {
       inboxWaitForGpu: document.getElementById('toggle-inbox-gpu').checked,
       runInBackground: document.getElementById('toggle-background').checked,
       autostart: document.getElementById('toggle-autostart').checked,
-      language: document.getElementById('settings-language').value || 'auto'
+      language: document.getElementById('settings-language').value || 'auto',
+      webSearch: document.getElementById('toggle-web').checked,
+      webProvider: document.getElementById('select-web-provider').value,
+      ...Object.fromEntries(Object.entries(webFields).map(([k, v]) => [k, v.trim()]))
     }),
     window.vault.webserverSaveSettings({ port })
   ]);
 
   closeSettings();
+  await refreshWebToggle();
   await checkLlm();
 }
 
@@ -1599,6 +1685,11 @@ function initChat() {
     }
   });
 
+  document.getElementById('btn-chat-web').addEventListener('click', () => {
+    setChatWeb(!state.chatWeb);
+    input.focus();
+  });
+
   // Textarea auto-resize
   input.addEventListener('input', () => {
     input.style.height = 'auto';
@@ -1667,6 +1758,21 @@ async function selectChat(chatId) {
   renderChatMessages(messages);
 }
 
+// The globe next to the question: only there if web search is on in the settings
+async function refreshWebToggle() {
+  const settings = await window.vault.getSettings();
+  state.webEnabled = settings.webSearch === true;
+  document.getElementById('btn-chat-web').classList.toggle('hidden', !state.webEnabled);
+  setChatWeb(state.chatWeb);
+}
+
+function setChatWeb(on) {
+  state.chatWeb = on && state.webEnabled;
+  const btn = document.getElementById('btn-chat-web');
+  btn.classList.toggle('active', state.chatWeb);
+  btn.setAttribute('aria-pressed', String(state.chatWeb));
+}
+
 function showChatEmpty() {
   document.getElementById('chat-empty-state').classList.remove('hidden');
   document.getElementById('chat-messages').classList.add('hidden');
@@ -1695,14 +1801,16 @@ function renderChatMessages(messages) {
   for (const msg of messages) {
     let docRefs = null;
     try { docRefs = msg.doc_refs ? JSON.parse(msg.doc_refs) : null; } catch (_) {}
-    appendMessageToUI(msg.role, msg.content, msg.role === 'assistant' ? docRefs : null);
+    let web = null;
+    try { web = msg.web_refs ? JSON.parse(msg.web_refs) : null; } catch (_) {}
+    appendMessageToUI(msg.role, msg.content, msg.role === 'assistant' ? docRefs : null, web);
   }
 
   container.scrollTop = container.scrollHeight;
   hydrateDocCards().then(() => { container.scrollTop = container.scrollHeight; }).catch(() => {});
 }
 
-// Answers of the model contain a little Markdown (bold, lists). Only this small
+// Answers of the model contain a little Markdown (bold, lists, tables). Only this small
 // subset is rendered here; the text is fully escaped beforehand, so no HTML from
 // a document can get into the page.
 function mdToHtml(text) {
@@ -1713,9 +1821,21 @@ function mdToHtml(text) {
   const out = [];
   let list = null;
   const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
-  for (const raw of escHtml(String(text || '')).split('\n')) {
-    const line = raw.trimEnd();
+  const lines = escHtml(String(text || '')).split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
     let m;
+    // Table: a head row, a row of dashes, then the rows
+    if (/^\s*\|.*\|$/.test(line) && /^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(lines[i + 1] || '')) {
+      close();
+      const cells = (l, tag) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => `<${tag}>${inline(c.trim())}</${tag}>`).join('');
+      const rows = [];
+      const head = cells(line, 'th');
+      for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(`<tr>${cells(lines[i], 'td')}</tr>`);
+      i--;
+      out.push(`<div class="md-table"><table><tr>${head}</tr>${rows.join('')}</table></div>`);
+      continue;
+    }
     if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
       if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; }
       out.push(`<li>${inline(m[1])}</li>`);
@@ -1742,7 +1862,49 @@ function setBubbleContent(bubble, role, content) {
   else bubble.textContent = content;
 }
 
-function appendMessageToUI(role, content, docIds) {
+// Source numbers in the answer ("[W1]", "[W1, W3]") become small links to the page
+function linkWebRefs(bubble, web) {
+  const byN = new Map((web.sources || []).map((s) => [s.n, s]));
+  bubble.innerHTML = bubble.innerHTML.replace(/\[(W\d+(?:\s*[,;]\s*W\d+)*)\]/g, (m, list) => {
+    const refs = list.match(/\d+/g).map(Number).filter((n) => byN.has(n));
+    if (!refs.length) return m;
+    return refs.map((n) => `<button type="button" class="chat-web-ref" data-n="${n}" title="${escHtml(byN.get(n).title)}">${n}</button>`).join('');
+  });
+  for (const btn of bubble.querySelectorAll('.chat-web-ref')) {
+    btn.addEventListener('click', () => window.vault.openExternal(byN.get(Number(btn.dataset.n)).url));
+  }
+}
+
+// Below an answer: what was searched on the web and which pages were read
+function renderWebSources(msgEl, web) {
+  const box = document.createElement('div');
+  box.className = 'chat-web';
+  for (const q of web.queries || []) {
+    const el = document.createElement('span');
+    el.className = 'chat-web-query';
+    el.title = t('web.query');
+    el.textContent = q;
+    box.appendChild(el);
+  }
+  for (const s of web.sources || []) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'chat-web-source';
+    el.title = s.url;
+    el.innerHTML = `<span class="chat-web-ref">${Number(s.n)}</span><span class="chat-web-title">${escHtml(s.title)}</span><span class="chat-web-host">${escHtml(s.host)}</span>`;
+    el.addEventListener('click', () => window.vault.openExternal(s.url));
+    box.appendChild(el);
+  }
+  if (web.error) {
+    const el = document.createElement('div');
+    el.className = 'chat-web-error';
+    el.textContent = t('web.error.' + web.error);
+    box.appendChild(el);
+  }
+  if (box.children.length) msgEl.appendChild(box);
+}
+
+function appendMessageToUI(role, content, docIds, web) {
   const container = document.getElementById('chat-messages');
   const div = document.createElement('div');
   div.className = `chat-msg chat-msg-${role}`;
@@ -1760,6 +1922,10 @@ function appendMessageToUI(role, content, docIds) {
     refsEl.className = 'chat-doc-refs';
     refsEl.dataset.ids = JSON.stringify(docIds);
     div.appendChild(refsEl);
+  }
+  if (role === 'assistant' && web) {
+    linkWebRefs(bubble, web);
+    renderWebSources(div, web);
   }
 
   container.scrollTop = container.scrollHeight;
@@ -1824,7 +1990,8 @@ function updateChatWaitLabel() {
   const label = p.el.querySelector('.chat-wait-label');
   if (!label) return;
   label.textContent = state.llm?.state === 'loading' ? t('app.chat.wait.loading')
-    : p.stage === 'answer' ? t('app.chat.wait.reading') : t('app.chat.wait.searching');
+    : p.stage === 'answer' ? t('app.chat.wait.reading')
+    : p.stage === 'web' ? t('app.chat.wait.web') : t('app.chat.wait.searching');
 }
 
 // The answer grows while the model is writing
@@ -1884,15 +2051,17 @@ async function sendChatMessage() {
   const pending = { chatId, el, text: '', stage: 'search', frame: 0 };
   state.chatPending = pending;
   updateChatWaitLabel();
+  updateLangSwitch();
 
   let result;
   try {
-    result = await window.vault.chatSend(chatId, message, state.chatHistory);
+    result = await window.vault.chatSend(chatId, message, state.chatHistory, state.chatWeb);
   } catch (err) {
     result = { success: false, error: err.message };
   }
   if (pending.frame) cancelAnimationFrame(pending.frame);
   state.chatPending = null;
+  updateLangSwitch();
 
   // Switched to another chat in the meantime: the answer is saved and shows up
   // there when it is opened again
@@ -1902,7 +2071,7 @@ async function sendChatMessage() {
     if (result.success) {
       state.chatHistory.push({ role: 'user', content: message });
       state.chatHistory.push({ role: 'assistant', content: result.text });
-      const msgEl = appendMessageToUI('assistant', result.text, result.docs?.map(d => d.id));
+      const msgEl = appendMessageToUI('assistant', result.text, result.docs?.map(d => d.id), result.web);
       if (result.docs?.length > 0) renderDocCardsInMessage(msgEl, result.docs);
     } else {
       const errEl = appendMessageToUI('assistant', result.error || t('app.chat.unknownError'), null);
