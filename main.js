@@ -553,6 +553,8 @@ async function startWebServer(port) {
 
   expressApp.get('/', (req, res) =>
     res.sendFile(path.join(__dirname, 'mobile', 'index.html')));
+  // Icons for the browser tab and the phone's home screen
+  expressApp.use('/icons', express.static(path.join(__dirname, 'mobile', 'icons')));
 
   // Interface texts for the mobile page (same language as the desktop window)
   expressApp.get('/api/i18n', (req, res) => {
